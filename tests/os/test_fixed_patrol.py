@@ -288,11 +288,12 @@ def test_solved_events_constant_is_used():
 class L0Stub:
     """只提供 `clear_question_any_fleet`（L0）需要的属性。"""
 
-    def __init__(self, questions, reveal_on=None):
+    def __init__(self, questions, reveal_on=None, failing_fleets=None):
         self.config = SimpleNamespace(OpsiFleet_Fleet=1)
         self.zone = SimpleNamespace(is_port=False)
         self.questions = questions            # {fleet: 问号格子 or None}
         self.reveal_on = reveal_on            # 清问号后重扫命中的事件；None 表示没命中
+        self.failing_fleets = failing_fleets or {}  # {fleet: 切换/读雷达时抛出的异常}
         self.events = []
         self.current = None
         self._solved_map_event = set()
@@ -306,6 +307,9 @@ class L0Stub:
     def _set_fixed_patrol_fleet(self, fleet):
         self.current = fleet
         self.events.append(f'check{fleet}')
+        error = self.failing_fleets.get(fleet)
+        if error is not None:
+            raise error
         return True
 
     def fleet_set(self, fleet):
@@ -349,6 +353,40 @@ def test_l0_rescan_hit_stops_before_moving_any_fleet():
     assert 'is_akashi' in stub._solved_map_event
     assert 'check2' not in stub.events
     assert 'check3' not in stub.events
+
+
+def test_l0_skips_a_fleet_that_fails_to_switch():
+    """某队切换卡死或连点保护只跳过这一队（对齐 AzurPilot），后面的舰队照常检查。"""
+    from module.exception import GameStuckError, GameTooManyClickError
+    stub = L0Stub({}, failing_fleets={
+        2: GameStuckError('Wait too long'),
+        3: GameTooManyClickError('Too many click for a button'),
+    })
+    assert OSMap.clear_question_any_fleet(stub) is False
+    # 只有正常的 1、4 队读了雷达，失败的 2、3 队被跳过
+    assert stub.events.count('screenshot') == 2
+    assert 'check2' in stub.events and 'check3' in stub.events
+    assert stub.events[-1] == 'set1'
+
+
+def test_l0_skips_on_generic_radar_error():
+    """普通识别异常也只跳过该队，不打断整轮巡逻。"""
+    from module.exception import MapDetectionError
+    stub = L0Stub({}, failing_fleets={2: MapDetectionError('bad frame')})
+    assert OSMap.clear_question_any_fleet(stub) is False
+    assert stub.events.count('screenshot') == 3
+
+
+def test_l0_does_not_swallow_task_switch():
+    """任务切换（TaskEnd）必须上抛，不能被逐队兜底吞掉。"""
+    from module.config.config import TaskEnd
+    stub = L0Stub({}, failing_fleets={2: TaskEnd()})
+    raised = False
+    try:
+        OSMap.clear_question_any_fleet(stub)
+    except TaskEnd:
+        raised = True
+    assert raised
 
 
 # ---- 短猫绝不走共享 L2（对齐 AP master）----

@@ -1071,11 +1071,24 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
         try:
             for fleet in [primary] + [index for index in (1, 2, 3, 4) if index != primary]:
                 logger.info(f'[FIXED PATROL][L0] Check Fleet {fleet}')
-                self._set_fixed_patrol_fleet(fleet)
+                try:
+                    self._set_fixed_patrol_fleet(fleet)
 
-                self.device.screenshot()
-                question = self.radar.predict_question(
-                    self.device.image, in_port=self.zone.is_port)
+                    self.device.screenshot()
+                    question = self.radar.predict_question(
+                        self.device.image, in_port=self.zone.is_port)
+                except UNSWALLOWABLE_ERRORS as e:
+                    # 单支舰队的切换/雷达读取失败只跳过这一队（对齐 AzurPilot）；
+                    # 任务切换、脚本结束等控制流异常继续上抛。
+                    if not isinstance(e, (GameStuckError, GameTooManyClickError)):
+                        raise
+                    logger.warning(
+                        f'[FIXED PATROL][L0] Fleet {fleet} check failed, skip: {e}')
+                    continue
+                except Exception as e:
+                    logger.warning(
+                        f'[FIXED PATROL][L0] Fleet {fleet} check failed, skip: {e}')
+                    continue
                 if question is None:
                     logger.info(f'[FIXED PATROL][L0] Fleet {fleet}: radar has no question')
                     continue
