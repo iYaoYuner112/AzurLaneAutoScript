@@ -163,10 +163,19 @@ class StaticIntegrationTest(unittest.TestCase):
 
     def test_run_hooks(self):
         for token in ["CAMPAIGN_RESTART_ERRORS",
-                      "capture_campaign_recovery(self, dict(name=name, folder=folder, mode=mode, total=total))",
+                      "capture_campaign_recovery(runner, dict(name=name, folder=folder, mode=mode, total=total))",
+                      "runner = self.__dict__.get('_campaign_task', self)",
                       "_resume_after_restart = resume_map",
                       "resume_map = resume and self.__dict__.pop('_resume_map', False)"]:
             self.assertIn(token, self.run_py, 'run.py 缺少: %s' % token)
+
+    def test_capsule_resume_hooks(self):
+        """胶囊复刻的每日任务把续接凭据挂回外层任务，重启后不能只续一关。"""
+        for relative in ['module/event/campaign_abcd.py', 'module/event/campaign_sp.py']:
+            text = open(os.path.join(self.root, *relative.split('/')), encoding='utf-8').read()
+            self.assertIn("event.__dict__['_campaign_task'] = self", text,
+                          '%s 缺少续接挂载' % relative)
+            self.assertIn('event.run_stage(', text, '%s 缺少 run_stage' % relative)
 
     def test_campaign_base_hooks(self):
         for token in ["resume = self.__dict__.pop('_resume_after_restart', False)",

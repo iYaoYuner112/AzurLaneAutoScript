@@ -34,19 +34,11 @@ class CampaignRun(CampaignEvent):
         Returns:
             bool: If load.
         """
-        if hasattr(self, 'name') and name == self.name:
+        if self.module is not None and (folder, name) == (self.folder, self.name):
             return False
 
-        self.name = name
-        self.folder = folder
-
-        if folder.startswith('campaign_'):
-            self.stage = '-'.join(name.split('_')[1:3])
-        if folder.startswith('event') or folder.startswith('war_archives'):
-            self.stage = name
-
         try:
-            self.module = importlib.import_module('.' + name, f'campaign.{folder}')
+            module = importlib.import_module('.' + name, f'campaign.{folder}')
         except ModuleNotFoundError:
             logger.warning(f'Map file not found: campaign.{folder}.{name}')
             if not os.path.exists(f'./campaign/{folder}'):
@@ -60,9 +52,12 @@ class CampaignRun(CampaignEvent):
                             'please check for update, or make map files yourself using dev_tools/map_extractor.py')
             raise RequestHumanTakeover
 
-        config = copy.deepcopy(self.config).merge(self.module.Config())
-        device = self.device
-        self.campaign = self.module.Campaign(config=config, device=device)
+        config = copy.deepcopy(self.config).merge(module.Config())
+        self.campaign = module.Campaign(config=config, device=self.device)
+        self.module = module
+        self.name = name
+        self.folder = folder
+        self.stage = '-'.join(name.split('_')[1:3]) if folder.startswith('campaign_') else name
 
         return True
 
@@ -150,23 +145,9 @@ class CampaignRun(CampaignEvent):
 
         return False
 
-    def handle_stage_name(self, name, folder, mode='normal'):
-        """
-        Handle wrong stage names.
-        In some events, the name of SP may be different, such as 'vsp', muse sp.
-        To call them easier, their map files should named 'sp.py'.
-
-        Args:
-            name (str): Name of .py file.
-            folder (str): Name of the file folder under campaign.
-
-        Returns:
-            str, str: name, folder
-        """
-        name = to_map_file_name(name)
-        # For GemsFarming, auto choose events or main chapters
+    def _get_run_folder(self, name, folder):
         if self.config.task.command == 'GemsFarming':
-            if self.stage_is_main(name):
+            if self.stage_is_main(to_map_file_name(name)):
                 logger.info(f'Stage name {name} is from campaign_main')
                 folder = 'campaign_main'
             else:
@@ -176,6 +157,12 @@ class CampaignRun(CampaignEvent):
                 else:
                     logger.warning(f'Cannot get the latest event, fallback to campaign_main')
                     folder = 'campaign_main'
+        capsule = self.get_capsule_event(folder)
+        return capsule.event_folder if capsule else folder
+
+    def handle_stage_name(self, name, folder, mode='normal'):
+        """Convert a stage alias into the map filename for the given campaign."""
+        name = to_map_file_name(name)
         # Handle special names SP maps
         if folder == 'event_20201126_cn' and name == 'vsp':
             name = 'sp'
@@ -380,6 +367,11 @@ class CampaignRun(CampaignEvent):
             total (int):
             resume (bool): 异常重启续接：跳过选关与入场，从原地图状态继续。
         """
+        folder = self._get_run_folder(name, folder)
+        return self.run_stage(name, folder, mode=mode, total=total, resume=resume)
+
+    def run_stage(self, name, folder, mode='normal', total=0, resume=False):
+        """Run a stage in a known campaign folder."""
         from module.campaign.recovery import CAMPAIGN_RESTART_ERRORS, capture_campaign_recovery
         resume = self.__dict__.pop('_resume_campaign_run', False) or resume
         expected = self.__dict__.pop('_resume_campaign_kwargs', None)
@@ -394,6 +386,13 @@ class CampaignRun(CampaignEvent):
                 self.load_campaign(name, folder=folder)
                 self.run_count = 0
                 self.run_limit = self.config.StopCondition_RunCount
+                owner = self.__dict__.get('_campaign_task')
+                if owner is not None:
+                    # 胶囊复刻的续接凭据挂回外层任务，重启后继续剩余关卡
+                    owner.campaign = self.campaign
+                    owner.name = self.name
+                    owner.folder = self.folder
+                    owner.device = self.device
             resume_map = resume and self.__dict__.pop('_resume_map', False)
             while 1:
                 # End
@@ -492,5 +491,6 @@ class CampaignRun(CampaignEvent):
             self.campaign.ensure_auto_search_exit()
         except CAMPAIGN_RESTART_ERRORS:
             if hasattr(self, 'campaign'):
-                capture_campaign_recovery(self, dict(name=name, folder=folder, mode=mode, total=total))
+                runner = self.__dict__.get('_campaign_task', self)
+                capture_campaign_recovery(runner, dict(name=name, folder=folder, mode=mode, total=total))
             raise

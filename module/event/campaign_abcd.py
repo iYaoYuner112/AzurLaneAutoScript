@@ -1,23 +1,26 @@
-import os
-
 from module.config.config import TaskEnd
 from module.config.utils import get_server_last_update
 from module.event.base import STAGE_FILTER, EventBase, EventStage
 from module.exception import ScriptEnd, RequestHumanTakeover
+from module.handler.fast_forward import map_files
 from module.logger import logger
 
 
 class CampaignABCD(EventBase):
     def run(self, *args, **kwargs):
+        event = self.get_capsule_event(self.config.Campaign_Event) or self
+        folder = event.event_folder
+        if event is not self:
+            # 胶囊复刻的续接凭据挂回外层任务，重启后继续剩余每日关卡
+            event.__dict__['_campaign_task'] = self
         # 异常重启续接：从原关卡继续，不从头重打（对齐 AzurPilot）
         resume_stage = kwargs.get('name') if self.__dict__.get('_resume_campaign_run', False) else None
         # Filter map files
-        stages = [EventStage(file) for file in os.listdir(f'./campaign/{self.config.Campaign_Event}')]
-        stages = self.convert_stages(stages)
+        stages = event.convert_stages([EventStage(stage) for stage in map_files(folder)])
         logger.attr('Stage', [str(stage) for stage in stages])
         logger.attr('StageFilter', self.config.EventDaily_StageFilter)
         STAGE_FILTER.load(self.config.EventDaily_StageFilter)
-        self.convert_stages(STAGE_FILTER)
+        event.convert_stages(STAGE_FILTER)
         stages = [str(stage) for stage in STAGE_FILTER.apply(stages)]
         logger.attr('Filter sort', ' > '.join(stages))
 
@@ -33,7 +36,7 @@ class CampaignABCD(EventBase):
             self.config.EventDaily_LastStage = 0
         else:
             last = str(self.config.EventDaily_LastStage).lower()
-            last = self.convert_stages(last)
+            last = event.convert_stages(last)
             if last in stages:
                 stages = stages[stages.index(last) + 1:]
                 logger.attr('Filter sort', ' > '.join(stages))
@@ -52,7 +55,7 @@ class CampaignABCD(EventBase):
         for stage in stages:
             stage = str(stage)
             try:
-                super().run(name=stage, folder=self.config.Campaign_Event, total=1)
+                event.run_stage(stage, folder=folder, total=1)
             except TaskEnd:
                 # Catch task switch
                 pass
@@ -68,7 +71,7 @@ class CampaignABCD(EventBase):
                 else:
                     raise
 
-            if self.run_count > 0:
+            if event.run_count > 0:
                 with self.config.multi_set():
                     self.config.EventDaily_LastStage = stage
                     self.config.task_delay(minute=0)
