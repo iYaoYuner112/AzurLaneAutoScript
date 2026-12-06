@@ -250,6 +250,17 @@ def test_resume_clears_the_record_when_the_event_is_gone():
     assert tracker._read_pending_map_event() is None
 
 
+def test_resume_without_forced_move_scans_once_then_clears():
+    """短猫没有挪舰队：全图扫描没找到就清记录继续本轮作战（对齐 AzurPilot）。"""
+    tracker = Tracker()
+    tracker.config.data[PENDING_MAP_EVENT_KEY] = record()
+    tracker._resume_pending_map_event(allow_forced_move=False)
+    assert tracker.rescan_modes == ['full']
+    assert getattr(tracker, 'patrol_overrides', []) == []
+    assert tracker._question_unreachable is False
+    assert tracker._read_pending_map_event() is None
+
+
 def test_pending_event_field_is_hidden_and_stored():
     """配置项必须是 stored + hide：否则每次加载配置都会被抹回 null。"""
     meta = read_file(filepath_args())['OpsiHazard1Leveling']['OpsiHazard1Leveling']['PendingMapEvent']

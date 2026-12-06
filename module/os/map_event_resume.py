@@ -261,7 +261,7 @@ class MapEventResumeMixin:
                 logger.info(f"[大世界-事件] 切换回原舰队: {current_fleet}")
                 self.fleet_set(current_fleet)
 
-    def _resume_pending_map_event(self, drop=None):
+    def _resume_pending_map_event(self, drop=None, *, allow_forced_move=True):
         """重启后续查上次没处理完的地图事件。
 
         装置已提交物品：按记录里剩余次数补自律寻敌（敌人模式共 3 次，
@@ -272,6 +272,9 @@ class MapEventResumeMixin:
 
         Args:
             drop: 掉落记录对象。
+            allow_forced_move (bool): 全图扫描后是否允许升级强制移动。
+                短猫相接没有可用的挪舰队，传 False 只做全图扫描；
+                扫不到就清记录继续本轮作战（对齐 AzurPilot）。
         """
         state = self._load_pending_map_event()
         if state is None:
@@ -304,16 +307,18 @@ class MapEventResumeMixin:
             logger.info("[大世界-事件续查] 全图扫描已处理上次的事件")
             return
 
-        logger.info("[大世界-事件续查] 全图扫描仍未处理，升级强制移动")
-        # 事件已经看见了，挪舰队找它不受“强制移动”开关和行动力门槛限制。
-        self._question_unreachable = True
-        self.execute_fixed_patrol_scan(override=True)
-        if self._read_pending_map_event() is None:
-            logger.info("[大世界-事件续查] 强制移动已处理上次的事件")
-            return
-
-        logger.warning(
-            "[大世界-事件续查] 全图扫描与强制移动都没能看到事件，"
-            "清除续查记录，继续下一轮"
-        )
+        if allow_forced_move:
+            logger.info("[大世界-事件续查] 全图扫描仍未处理，升级强制移动")
+            # 事件已经看见了，挪舰队找它不受“强制移动”开关和行动力门槛限制。
+            self._question_unreachable = True
+            self.execute_fixed_patrol_scan(override=True)
+            if self._read_pending_map_event() is None:
+                logger.info("[大世界-事件续查] 强制移动已处理上次的事件")
+                return
+            logger.warning(
+                "[大世界-事件续查] 全图扫描与强制移动都没能看到事件，"
+                "清除续查记录，继续下一轮"
+            )
+        else:
+            logger.info("[大世界-事件续查] 全图扫描未完成待办事件，清除记录并继续作战")
         self._finish_pending_map_event(event_type, node=node)

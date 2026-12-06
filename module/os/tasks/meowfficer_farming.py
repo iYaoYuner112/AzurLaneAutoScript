@@ -224,6 +224,40 @@ class OpsiMeowfficerFarming(OSMap):
         self._close_scheduling_action_point()
         return None
 
+    def _meow_resume_event_once(self, zone):
+        """短猫开工时先在原海域续查一次上次没处理完的事件（对齐 AzurPilot）。
+
+        只有已经身处目标安全海域时才尝试；海域不符或不在海域内直接放弃，
+        交给正常流程。每次任务激活只尝试一次，避免每轮都滞留在续查上。
+        短猫没有可用的挪舰队，续查只做全图扫描（allow_forced_move=False）。
+
+        Args:
+            zone (Zone): 本轮目标海域。
+
+        Returns:
+            bool: 是否执行了续查。
+
+        Pages:
+            in: page_os
+            out: page_os
+        """
+        if getattr(self, '_meow_event_resume_checked', False):
+            return False
+        self._meow_event_resume_checked = True
+        current = getattr(self, 'zone', None)
+        if current is None or current.zone_id != zone.zone_id or not self.is_zone_name_hidden:
+            return False
+        state = self._read_pending_map_event()
+        if state is None or state.get('zone') != zone.zone_id or not self.is_in_map():
+            return False
+        if not self._pending_event_valid(state):
+            self._clear_pending_map_event()
+            return False
+
+        self.fleet_set(self.config.OpsiFleet_Fleet)
+        self._resume_pending_map_event(allow_forced_move=False)
+        return True
+
     def _meow_dispatch(self, fresh_ap=None):
         """
         Pick and run the meowfficer mode handler, in AzurPilot's order:
@@ -231,6 +265,10 @@ class OpsiMeowfficerFarming(OSMap):
         1. traditional single target zone (TargetZone given, StayInZone off);
         2. StayInZone: keep searching the configured target zone;
         3. random zone search.
+
+        The target-zone modes first resume a half-finished event of the previous
+        round (AzurPilot's `_meow_resume_event_once`); a done resume consumes
+        action points, so the reusable reading is dropped.
 
         Args:
             fresh_ap (tuple[int, int] | None): 本轮开工可复用的行动力首读，
@@ -245,8 +283,12 @@ class OpsiMeowfficerFarming(OSMap):
                 logger.warning(f'wrong zone_id input:{target_zone}')
                 raise RequestHumanTakeover('wrong input, task stopped')
             if stay_in_zone:
+                if self._meow_resume_event_once(zone):
+                    # 续查可能消耗行动力，开工补充要重新读取。
+                    fresh_ap = None
                 self._meow_handle_stay_in_zone(zone, fresh_ap=fresh_ap)
             else:
+                self._meow_resume_event_once(zone)
                 self._meow_handle_traditional_zone(zone)
         else:
             if stay_in_zone:
