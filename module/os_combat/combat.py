@@ -209,20 +209,66 @@ class Combat(Combat_, MapEventHandler):
         return False
 
     _exp_info_click_timer = Timer(3)
+    # 结算页连续停留这么久才允许点。2026-12-10 游戏提速后，结算页刚被识别到
+    # 就可能自己翻走，那一帧的点击会落到地图右下角几乎同位置的“作战总览 / 退出”
+    # 上，把自律寻敌点停；停留判定让快速翻页的结算页根本不会被点。
+    _exp_info_settle_time = 1.5
+    # 模板匹配闪断宽限：动画会让页面短暂丢帧，丢一帧不算翻走，避免一直等不满停留时间。
+    _exp_info_flicker_grace = 0.6
 
-    def handle_auto_search_exp_info(self):
+    def _exp_info_page_visible(self):
+        """当前截图上是经验结算页（S/A/B/C/D 任一按钮）时返回对应按钮。"""
         for button in (EXP_INFO_S, EXP_INFO_A, EXP_INFO_B, EXP_INFO_C, EXP_INFO_D):
             if self.appear(button, interval=self.battle_status_click_interval):
-                # 结算页的“确定”和大地图右下角的“作战总览 / 退出”是同一块屏幕位置。
-                # 结算页翻页约 1 秒，连点会让下一帧还匹配着旧页面，第二下就落到
-                # 已经切回的地图上；点过一次先等页面自己走，超过 3 秒还停着才补点。
-                if not self._exp_info_click_timer.reached():
-                    logger.debug('Exp info clicked recently, wait for the settlement to move on')
-                    return False
-                self.device.click(button)
-                self._exp_info_click_timer.reset()
-                return True
-        return False
+                return button
+        return None
+
+    def handle_auto_search_exp_info(self):
+        button = self._exp_info_page_visible()
+
+        stable = self.__dict__.get('_exp_info_stable_timer')
+        if stable is None:
+            stable = self.__dict__['_exp_info_stable_timer'] = Timer(self._exp_info_settle_time)
+        missing = self.__dict__.get('_exp_info_missing_timer')
+        if missing is None:
+            missing = self.__dict__['_exp_info_missing_timer'] = Timer(self._exp_info_flicker_grace)
+
+        if button is None:
+            # 连续消失超过宽限期才认为页面翻走了；闪断保留已累计的停留时间。
+            if stable.started():
+                missing.start()
+                if missing.reached():
+                    stable.clear()
+                    missing.clear()
+            return False
+
+        missing.clear()
+        stable.start()
+        if not stable.reached():
+            # 页面还没停稳：自动翻页的结算页会在这里被过滤掉。
+            return False
+
+        # 结算页的“确定”和大地图右下角的“作战总览 / 退出”是同一块屏幕位置。
+        # 结算页翻页约 1 秒，连点会让下一帧还匹配着旧页面，第二下就落到
+        # 已经切回的地图上；点过一次先等页面自己走，超过 3 秒还停着才补点。
+        if not self._exp_info_click_timer.reached():
+            logger.debug('Exp info clicked recently, wait for the settlement to move on')
+            return False
+
+        # 点前再截一帧：识别用的那帧可能已经旧了，页面刚好翻走时这一下会点到地图上。
+        self.device.screenshot()
+        button = self._exp_info_page_visible()
+        if button is None:
+            stable.clear()
+            logger.debug('Settlement page flipped before the click, skip')
+            return False
+
+        self.device.click(button)
+        self._exp_info_click_timer.reset()
+        # 点击后页面会翻页：重新累计停留时间，不把淡出中的旧页面当成已停稳。
+        stable.reset()
+        missing.clear()
+        return True
 
     def auto_search_combat(self, drop=None):
         """
