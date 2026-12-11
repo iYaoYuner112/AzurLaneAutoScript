@@ -68,7 +68,10 @@ class Device(Screenshot, Control, AppControl, Input):
     click_record = collections.deque(maxlen=50)
     stuck_timer = Timer(60, count=60).start()
     stuck_timer_long = Timer(180, count=180).start()
-    stuck_long_wait_list = ['BATTLE_STATUS_S', 'PAUSE', 'LOGIN_CHECK', 'TEMPLATE_MANJUU']
+    # 大世界自律寻敌的移动阶段可以连续一分钟以上没有战斗：看到自律开关时把卡死判定
+    # 放宽到 180 秒，避免长距离移动被 60 秒计时误杀（2026-12-11 游戏提速后出现）。
+    stuck_long_wait_list = ['BATTLE_STATUS_S', 'PAUSE', 'LOGIN_CHECK', 'TEMPLATE_MANJUU',
+                            'AUTO_SEARCH_OS_MAP_OPTION_ON']
 
     def __init__(self, *args, **kwargs):
         # Per-instance record so several Device instances never share click history.

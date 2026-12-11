@@ -22,6 +22,10 @@ class Combat(Combat_, MapEventHandler):
 
         if self.is_combat_loading():
             return True
+        # 过图提速后加载条可能整帧被跳过：看到战斗暂停键同样视为已进入战斗（对齐 AzurPilot）。
+        if self.is_combat_executing():
+            logger.warning('Combat is executing without loading bar, assume combat loading')
+            return True
 
         if self.appear(BATTLE_PREPARATION):
             return True
