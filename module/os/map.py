@@ -961,19 +961,22 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
         NOT mark it, otherwise the caller moves fleets to hunt a question that no
         longer exists.
 
+        The flag is sticky: this method only sets it and never clears it. Clearing
+        belongs to the caller that starts a fresh radar read (AzurPilot #1587:
+        `clear_question_any_fleet` without `skip_primary`, or the CL1 round), because
+        the fleet which saw the question usually triggers the patrol that has to act
+        on the record -- resetting it here would drop the record on the way.
+
         Returns:
             bool: If cleared
         """
         logger.hr('Clear question', level=2)
-        self._question_unreachable = False
-        question_seen = False
         for _ in range(3):
             grid = self.radar.predict_question(self.device.image, in_port=self.zone.is_port)
             if grid is None:
                 logger.info('No question mark above current fleet on this radar')
                 return False
 
-            question_seen = True
             logger.info(f'Found question mark on {grid}')
             self.handle_info_bar()
 
@@ -1047,10 +1050,11 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
 
         logger.warning('Failed to goto question mark after 3 trail, '
                        'this might be 2 adjacent fleet mechanism, stopped')
-        self._question_unreachable = question_seen
+        # 只置位、不清零：看见却够不着的记录要活到调用方（强制移动/续查）用完为止。
+        self._question_unreachable = True
         return False
 
-    def clear_question_any_fleet(self):
+    def clear_question_any_fleet(self, drop=None, rescan=True, skip_primary=False):
         """
         L0/L1 of fixed patrol: read fleet 1-4 radars, clearing question marks
         without moving any fleet to a patrol landing point.
@@ -1062,14 +1066,31 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
         target event found that way stops the patrol here, so the (much more
         expensive) L2 fleet movement is never reached.
 
+        Args:
+            drop: ScreenshotDrop to record the zone screenshots into, None to skip.
+            rescan (bool): Rescan the whole map after clearing a plain question,
+                so events hidden by the question / blocking fleet show up. Turning
+                it off keeps this to the radar reads only (AzurPilot #1587).
+            skip_primary (bool): The caller already read the primary fleet radar and
+                ran `clear_question` on it. Check fleets 2-4 only, and keep the
+                primary fleet's "saw it but cannot reach it" record instead of
+                resetting it (AzurPilot #1587).
+
         Returns:
             bool: True if a target event was found and solved.
         """
         primary = self.config.OpsiFleet_Fleet
         solved_events = set()
-        question_unreachable = False
+        others = [index for index in (1, 2, 3, 4) if index != primary]
+        if skip_primary:
+            fleets = others
+        else:
+            fleets = [primary] + others
+            # A fresh radar sweep starts here, so a record left by an earlier read
+            # must not push L2 to move fleets without a clue from this sweep.
+            self._question_unreachable = False
         try:
-            for fleet in [primary] + [index for index in (1, 2, 3, 4) if index != primary]:
+            for fleet in fleets:
                 logger.info(f'[FIXED PATROL][L0] Check Fleet {fleet}')
                 try:
                     self._set_fixed_patrol_fleet(fleet)
@@ -1095,14 +1116,17 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
 
                 self._solved_map_event = set()
                 self._solved_fleet_mechanism = False
-                self.clear_question()
+                self.clear_question(drop=drop)
                 solved_events.update(self._solved_map_event)
-                question_unreachable |= self._question_unreachable
                 if solved_events & ALREADY_SOLVED_MAP_EVENTS:
                     logger.info(
                         f'[FIXED PATROL][L0] Fleet {fleet} solved an event, stop'
                     )
                     return True
+
+                if not rescan:
+                    logger.info(f'[FIXED PATROL][L0] Fleet {fleet}: no actionable event')
+                    continue
 
                 # Clearing a plain question can reveal an event somewhere else on
                 # the map (the question or the blocking fleet was hiding it). Do a
@@ -1111,7 +1135,7 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
                 self._solved_map_event = set()
                 self._solved_fleet_mechanism = False
                 try:
-                    self.map_rescan_once(rescan_mode='full')
+                    self.map_rescan_once(rescan_mode='full', drop=drop)
                 except UNSWALLOWABLE_ERRORS:
                     raise
                 except Exception as e:
@@ -1127,7 +1151,6 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
                 logger.info(f'[FIXED PATROL][L0] Fleet {fleet}: no actionable event')
         finally:
             self._solved_map_event = solved_events
-            self._question_unreachable = question_unreachable
             self.fleet_set(primary)
         logger.info('[FIXED PATROL][L0] All fleets checked')
         return False
@@ -1855,8 +1878,10 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
         return bool(value)
 
     _in_forced_recovery = False
+    # 类级默认值：L2 会读它判断"看见却够不着"，而调用方未必先赋值（对齐 AP）。
+    _question_unreachable = False
 
-    def execute_fixed_patrol_scan(self, override=False):
+    def execute_fixed_patrol_scan(self, override=False, radar_checked=False):
         """
         Run fixed patrol and rescan the map.
 
@@ -1882,6 +1907,13 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
             override (bool): Run even when the fixed patrol switch is off. Used by
                 the pending-event resume, where the event was already seen and
                 giving up on it just because the switch is off would lose it.
+            radar_checked (bool): The caller already read the primary fleet radar
+                (`clear_question`) and found nothing it could clear, so skip L0 and
+                go straight to L2. Reading the other three radars would find nothing
+                new in that case (the primary fleet is the one that just failed),
+                and the caller's "saw it but cannot reach it" record is kept, so L2
+                still moves fleets because a seen event was left unsolved
+                (AzurPilot #1587).
 
         Returns:
             bool: True if an event was found and solved.
@@ -1909,12 +1941,23 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
 
         self._in_forced_recovery = True
         try:
-            # ---- L0/L1: switch fleets to read the radar, move nothing ----
-            logger.hr('Fixed patrol: read radar with all fleets, without moving')
-            self._solved_map_event = set()
-            self._solved_fleet_mechanism = False
-            if self.clear_question_any_fleet():
-                return True
+            # A caller may have recorded "saw a question but cannot reach it" right
+            # before calling here (akashi / device recovery, pending-event resume).
+            # L0 starts a fresh radar sweep and resets that record, so carry it over:
+            # otherwise L2 checks action points and gives up on an event that was seen.
+            carried_unreachable = bool(self._question_unreachable)
+
+            if radar_checked:
+                logger.info('Fixed patrol: radar already checked by the caller, go to L2')
+            else:
+                # ---- L0/L1: switch fleets to read the radar, move nothing ----
+                logger.hr('Fixed patrol: read radar with all fleets, without moving')
+                self._solved_map_event = set()
+                self._solved_fleet_mechanism = False
+                if self.clear_question_any_fleet():
+                    return True
+                if carried_unreachable:
+                    self._question_unreachable = True
 
             # ---- L2: move fleets ----
             # "Saw it but cannot reach it" can only be solved by moving a fleet and
@@ -2019,8 +2062,15 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
     _solved_map_event = set()
     _solved_fleet_mechanism = 0
 
-    def run_strategic_search(self):
+    def run_strategic_search(self, rescan=True):
         """Run strategic search, then scan the map for events.
+
+        Args:
+            rescan (bool): Rescan the whole map after the search. Turn it off to
+                leave the event scan to the caller, which reads the primary fleet
+                radar first and skips the expensive rescan when that already hit
+                (AzurPilot #1587: CL1 does the radar -> rescan -> other fleets order
+                itself between the search and the fixed patrol).
 
         Returns:
             bool: True if the search ran to the end, False if an unexpected error
@@ -2044,11 +2094,12 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
             logger.warning(f'Strategic search interrupted: {e}', exc_info=True)
             interrupted = True
 
-        self._solved_map_event = set()
-        self._solved_fleet_mechanism = False
-        # 对齐 AzurPilot：读雷达是固定巡逻的活，重扫前不再预读主队雷达。
-        # 强制移动关着时这轮就不再清主队问号，与 AP/betty 一致。
-        self.map_rescan()
+        if rescan:
+            self._solved_map_event = set()
+            self._solved_fleet_mechanism = False
+            # 这里只重扫，不预读主队雷达：读雷达与"命中就短路重扫"的顺序由调用方
+            # 决定（侵蚀1 见 os_hazard1_leveling，对齐 AzurPilot #1587）。
+            self.map_rescan()
         return not interrupted
 
     def _siren_device_search_plan(self):

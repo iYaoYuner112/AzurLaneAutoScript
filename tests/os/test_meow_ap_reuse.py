@@ -128,7 +128,7 @@ class StayStub:
     def os_order_execute(self, **kwargs):
         pass
 
-    def run_strategic_search(self):
+    def run_strategic_search(self, rescan=True):
         pass
 
     def _meow_fixed_patrol_scan(self):
