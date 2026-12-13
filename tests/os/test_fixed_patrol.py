@@ -828,10 +828,6 @@ class StrategicSearchStub:
     def hp_get(self):
         self.events.append('hp_get')
 
-    def _primary_radar_swept_later(self):
-        # 这两个用例锁的是"被打断也要照样扫图"，按强制移动关着的分支走
-        return False
-
     def clear_question(self):
         self.events.append('clear_question')
 
@@ -843,7 +839,7 @@ def test_strategic_search_success_scans_the_map():
     stub = StrategicSearchStub()
     assert OSMap.run_strategic_search(stub) is True
     assert stub.events == [
-        'ash', 'strategic_search', 'hp_reset', 'hp_get', 'clear_question', 'map_rescan',
+        'ash', 'strategic_search', 'hp_reset', 'hp_get', 'map_rescan',
     ]
 
 
@@ -852,7 +848,8 @@ def test_strategic_search_unexpected_error_still_scans_the_map():
     stub = StrategicSearchStub(error=RuntimeError('map detection glitch'))
     assert OSMap.run_strategic_search(stub) is False
     assert 'map_rescan' in stub.events
-    assert 'clear_question' in stub.events
+    # 重扫前不再预读主队雷达，清问号交给同轮的固定巡逻
+    assert 'clear_question' not in stub.events
 
 
 def test_strategic_search_rethrows_task_and_recovery_errors():
