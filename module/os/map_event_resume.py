@@ -252,11 +252,13 @@ class MapEventResumeMixin:
                 logger.info(
                     f"[大世界-事件] 使用当前舰队执行自律寻敌（装置模式: {mode}）"
                 )
+            self._collecting_siren_resources = mode == "resource"
             for i in range(count):
                 logger.info(f"[大世界] [装置处理] 执行第 {i + 1}/{count} 次自律寻敌")
                 self.os_auto_search_run(drop=drop)
                 self._record_siren_followup_progress()
         finally:
+            self._collecting_siren_resources = False
             if siren_fleet > 0:
                 logger.info(f"[大世界-事件] 切换回原舰队: {current_fleet}")
                 self.fleet_set(current_fleet)

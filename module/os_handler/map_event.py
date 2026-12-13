@@ -350,8 +350,21 @@ class MapEventHandler(EnemySearchingHandler):
             # 「自律开启失败后重试」的节奏：连发内部间隔精确 1.00 秒、被卡住 22 对，
             # 改 0.5 秒后整段日志约省 11 秒（≈5 秒/小时）。重试目标是**已经在屏幕上的
             # 按钮**，所以重试更快只会让它在 45 秒预算内更容易试成功。
-            click_interval = 0.5 if fast_farming else 3
-            if fast_farming:
+            # 装置后续自律（拾取柱子）期间自助律会短暂显示关闭，快速间隔会把它点停，
+            # 因此收集期间一律退回 3 秒，见 _run_siren_followup_search。
+            collecting = getattr(self, '_collecting_siren_resources', False)
+            click_interval = 0.5 if fast_farming and not collecting else 3
+            if collecting:
+                # 拾取柱子和剧情切回地图时，仍在运行的自律会短暂显示关闭。
+                # 首次开启无需等待，之后给游戏留出恢复时间，两种关闭外观共用冷却。
+                if (self.appear(STORY_SKIP_3, offset=(20, 20))
+                        or not self.is_in_map()
+                        or self.match_template_color(AUTO_SEARCH_OS_MAP_OPTION_ON, offset=(5, 120))):
+                    for button in (AUTO_SEARCH_OS_MAP_OPTION_OFF, AUTO_SEARCH_OS_MAP_OPTION_OFF_DISABLED):
+                        self.get_interval_timer(button, interval=click_interval, renew=True).reset()
+                    self._os_auto_search_enable_budget_clear()
+                    return False
+            elif fast_farming:
                 # 剧情可能透出地图按钮，先处理剧情；回到地图后才重试开启自律。
                 if self.appear(STORY_SKIP_3, offset=(20, 20)):
                     self._os_auto_search_enable_budget_clear()
