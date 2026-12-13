@@ -67,6 +67,7 @@ class DeviceStub(PendingEventStub):
         self._unreachable_event_nodes = set()
         self.states = []
         self.auto_searches = 0
+        self.collected = []
         self.fleets_set = []
         self.patrol_calls = 0
         self.patrol_overrides = []
@@ -131,6 +132,8 @@ class DeviceStub(PendingEventStub):
 
     def os_auto_search_run(self, drop=None):
         self.auto_searches += 1
+        # 记下这一轮自律开始时的收集标记：交互主路径（问号/装置）也要置位。
+        self.collected.append(getattr(self, '_collecting_siren_resources', None))
 
     def fleet_set(self, fleet):
         self.current = fleet
@@ -261,3 +264,56 @@ def test_settlement_timeout_warns_and_does_not_raise():
     stub = DeviceStub(mode='resource')
     stub.in_map = False
     assert stub._clear_siren_settlement(timeout=0) is False
+
+
+def test_resource_round_marks_collecting():
+    """收柱子那一轮自律期间必须置收集标记：0.5 秒快速间隔会把自律点停。
+
+    交互主路径（clear_question / map_rescan_current 走这里）以前只给续查支线
+    置位，主路径上的 resource 模式仍是 False，装置产物就白捡了。
+    """
+    stub = DeviceStub(mode='resource')
+    assert stub.map_rescan_current() is True
+    assert stub.collected == [True]
+    assert not getattr(stub, '_collecting_siren_resources', False)
+
+
+def test_enemy_round_does_not_mark_collecting():
+    """敌人模式的正事是每轮重点自律，不能被收集标记挡住。"""
+    stub = DeviceStub(mode='enemy')
+    assert stub.map_rescan_current() is True
+    assert not any(stub.collected)
+
+
+def test_collecting_flag_cleared_when_auto_search_raises():
+    """自律中途抛异常也要把标记清掉，不能污染后续点击节奏。"""
+    stub = DeviceStub(mode='resource')
+
+    def boom(drop=None):
+        raise RuntimeError('boom')
+
+    stub.os_auto_search_run = boom
+    try:
+        stub.map_rescan_current()
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError('RuntimeError expected')
+    assert not getattr(stub, '_collecting_siren_resources', False)
+
+
+def test_collecting_flag_keeps_an_outer_value():
+    """外层已经置位时（续查里再套一轮），跑完要还原，不能顺手清零。"""
+    stub = DeviceStub(mode='resource')
+    stub._collecting_siren_resources = True
+
+    def boom(drop=None):
+        raise RuntimeError('boom')
+
+    stub.os_auto_search_run = boom
+    try:
+        stub.map_rescan_current()
+    except RuntimeError:
+        pass
+    assert stub._collecting_siren_resources is True
+

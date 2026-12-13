@@ -2243,6 +2243,14 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
                         f'instead of {current_fleet}')
             self.fleet_set(fleet)
             switched = True
+        # 拾取柱子期间自律会短暂显示成「关闭」：开着自律的舰队正在跑，只是界面
+        # 还没刷新。侵蚀1 / 短猫用 0.5 秒快速间隔，这一下会把仍在跑的自律点停，
+        # 柱子就白捡了。标记由 handle_os_auto_search_map_option 读取，窗口内它
+        # 退回 3 秒且不点关闭外观（对齐 AP #1591）。只在资源模式置位：敌人模式
+        # 的正事就是每轮重点一次自律，不能被这个标记挡住。
+        previous_collecting = getattr(self, '_collecting_siren_resources', False)
+        if mode == 'resource':
+            self._collecting_siren_resources = True
         try:
             for index in range(rounds):
                 logger.info(f'Siren device ({mode}): auto search {index + 1}/{rounds}')
@@ -2251,6 +2259,8 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
                 self._record_siren_followup_progress()
                 self._clear_siren_settlement(drop=drop)
         finally:
+            if mode == 'resource':
+                self._collecting_siren_resources = previous_collecting
             if switched:
                 self.fleet_set(current_fleet)
         return rounds
