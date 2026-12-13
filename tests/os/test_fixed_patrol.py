@@ -643,11 +643,37 @@ class _FakeGrid:
         self.is_logging_tower = False
         self.is_scanning_device = False
 
+    def predict(self):
+        pass
+
+
+class _ClearView:
+    """`_update_question_view` 只遍历格子刷舰队位置，这里给一个当前舰队格。"""
+
+    def __init__(self, fleet_visible=True):
+        self._fleet_visible = fleet_visible
+        self.cells = [SimpleNamespace(
+            is_current_fleet=fleet_visible, is_fleet=fleet_visible,
+            predict_current_fleet=lambda: fleet_visible)]
+
+    def __iter__(self):
+        return iter(self.cells)
+
+    def predict(self):
+        pass
+
+    def show(self):
+        pass
+
+    def select(self, **kwargs):
+        return SimpleNamespace(count=1 if self._fleet_visible else 0)
+
 
 class ClearQuestionStub(PendingEventStub, SirenRoundStub):
     _should_skip_siren_research = OSMap._should_skip_siren_research
     _is_siren_research_enabled = OSMap._is_siren_research_enabled
     _siren_device_search_plan = OSMap._siren_device_search_plan
+    _update_question_view = OSMap._update_question_view
 
     def __init__(self, predictions, walk_results=None, convert_error=False, fleet_visible=True,
                  confirmed_on_walk=False, siren_device_mode=None):
@@ -675,11 +701,7 @@ class ClearQuestionStub(PendingEventStub, SirenRoundStub):
         self.radar = SimpleNamespace(
             predict_question=lambda image, in_port: (
                 self._predictions.pop(0) if self._predictions else None))
-        self.view = SimpleNamespace(
-            predict=lambda: None,
-            show=lambda: None,
-            select=lambda **kwargs: SimpleNamespace(
-                count=1 if self._fleet_visible else 0))
+        self.view = _ClearView(fleet_visible)
         self.fleet_selector = SimpleNamespace(get=lambda: 2)
 
     def handle_info_bar(self):

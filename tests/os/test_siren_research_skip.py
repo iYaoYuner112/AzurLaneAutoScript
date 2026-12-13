@@ -32,12 +32,18 @@ class DeviceGrid:
     location = (5, 5)
     is_scanning_device = True
 
+    def predict(self):
+        pass
+
 
 class PlainGrid:
     location = (1, 1)
     is_scanning_device = False
     is_logging_tower = False
     str = 'B2'
+
+    def predict(self):
+        pass
 
 
 class FleetSeen:
@@ -220,6 +226,12 @@ class ClearView:
     def __init__(self, grid):
         self._grid = grid
         self.predicted = 0
+        # `_update_question_view` 只遍历格子刷舰队位置，这里给一个当前舰队格。
+        self.cells = [SimpleNamespace(
+            is_current_fleet=True, is_fleet=True, predict_current_fleet=lambda: True)]
+
+    def __iter__(self):
+        return iter(self.cells)
 
     def predict(self):
         self.predicted += 1
@@ -240,6 +252,7 @@ class ClearStub(PendingEventStub, SirenRoundStub):
     _should_skip_siren_research = OSMap._should_skip_siren_research
     _is_siren_research_enabled = OSMap._is_siren_research_enabled
     _os_camera_recover_to_fleet = OSMap._os_camera_recover_to_fleet
+    _update_question_view = OSMap._update_question_view
 
     def __init__(self, research_enable=True, has_key=True, grid=None, walk_result='akashi'):
         self._grid = grid if grid is not None else DeviceGrid()

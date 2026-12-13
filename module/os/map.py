@@ -950,6 +950,29 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
                     f'leave it alone without walking over')
         return True
 
+    def _update_question_view(self):
+        """
+        Refresh the local view just enough to walk to a question mark.
+
+        `clear_question` only needs the current fleet position before the walk:
+        the question mark itself is read lazily by `radar.predict_question`, and
+        the target grid is predicted on its own before its flags are read.
+        Predicting every cell of the 10x7 view here (89 cells, ~50-65ms per
+        screenshot) was the bulk of the cost of one clearing attempt.
+
+        Returns:
+            None
+
+        Note:
+            Cells other than the target keep their previous flags. Anything that
+            reads `is_question` / `is_port` / `is_scanning_device` of another cell
+            in the clearing flow must run `self.view.predict()` first.
+        """
+        self.update_os()
+        for cell in self.view:
+            cell.is_current_fleet = cell.predict_current_fleet()
+            cell.is_fleet = cell.is_current_fleet
+
     def clear_question(self, drop=None):
         """
         Clear nearly (and 3 grids from above) question marks on radar.
@@ -980,9 +1003,7 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
             logger.info(f'Found question mark on {grid}')
             self.handle_info_bar()
 
-            self.update_os()
-            self.view.predict()
-            self.view.show()
+            self._update_question_view()
 
             # Camera drift (no current fleet in the local view, e.g. after a full
             # rescan left the camera at a scan position): a fallback conversion would
@@ -1002,6 +1023,9 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
                 else:
                     logger.warning('Question mark is outside the local view, skip this grid')
                 continue
+            # 只匹配问号所在格的事件模板：视图在此只刷新了舰队位置，其余格子
+            # 的标志可能是旧的，而下面要读目标格的装置/记录塔标志。
+            grid.predict()
             if self._should_skip_siren_research(grid):
                 # Marked solved so the outer rescan stops treating the grid as a
                 # pending event; nothing below runs, so the fleet never walks over.
@@ -1596,8 +1620,7 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StrategicSearchHandl
         self.fleet_set(other)
         self.fleet_set(fleet)
         self.device.screenshot()
-        self.update_os()
-        self.view.predict()
+        self._update_question_view()
         if self.view.select(is_current_fleet=True).count == 1:
             logger.info('Camera re-focused on the current fleet')
             return True

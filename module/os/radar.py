@@ -105,18 +105,19 @@ class RadarGrid:
                 self.is_siren = True
                 self.enemy_scale = 0
 
-    def image_color_count(self, area, color, threshold=30, count=50):
+    def image_color_count(self, area, color, threshold=30, count=50, image=None):
         """
         Args:
             area (tuple): Area relative to center
             color (tuple): RGB.
             threshold: 0 means colors are the same, the higher the worse.
             count (int): Pixels count.
+            image: Source image, defaults to the radar image of this cell.
 
         Returns:
             bool:
         """
-        image = crop(self.image, area_offset(area, self.center), copy=False)
+        image = crop(self.image if image is None else image, area_offset(area, self.center), copy=False)
         mask = color_mask(image, color=color, threshold=threshold)
         return cv2.countNonZero(mask) >= count
 
@@ -135,11 +136,13 @@ class RadarGrid:
     def predict_boss(self):
         return self.image_color_count(area=(-3, -3, 3, 3), color=(147, 12, 8), threshold=30, count=10)
 
-    def predict_port(self):
-        return self.image_color_count(area=(-3, -3, 3, 3), color=(255, 255, 255), threshold=20, count=9)
+    def predict_port(self, image=None):
+        return self.image_color_count(
+            area=(-3, -3, 3, 3), color=(255, 255, 255), threshold=20, count=9, image=image)
 
-    def predict_question(self):
-        return self.image_color_count(area=(0, -7, 6, 0), color=(255, 255, 255), threshold=20, count=9)
+    def predict_question(self, image=None):
+        return self.image_color_count(
+            area=(0, -7, 6, 0), color=(255, 255, 255), threshold=20, count=9, image=image)
 
     def predict_archive(self):
         return self.image_color_count(area=(-3, -3, 3, 3), color=(173, 113, 255), threshold=20, count=10)
@@ -340,9 +343,22 @@ class Radar:
 
         Returns:
             tuple: Grid location of question mark on radar, or None if nothing found.
+
+        The radar is read lazily (AzurPilot #1588): only the candidate cells below are
+        tested, instead of predicting all 89 cells of the local view first. The
+        question mark right next to a port mark is a misread of the port, so it is
+        dropped here rather than by the global fixup of `predict()`.
+
+        Note:
+            Other cells keep whatever flags they had. Callers that read flags of a
+            cell not tested here must run `predict()` first.
         """
-        self.predict(image)
-        self.show()
+        image = MASK_RADAR.apply(image)
+
+        def is_port(location):
+            cell = self.grids.get(location)
+            return cell is not None and not cell.is_fleet and cell.predict_port(image)
+
         # Near first: the 4 neighbours, the 4 diagonals, then 2 and 3 above, then
         # 2 to the left/right, 2 below and 3 to the left/right (AzurPilot's order).
         # Everything stays inside the 10x7 local view (the fleet sits at (5, 4)), so
@@ -355,13 +371,15 @@ class Radar:
             (-2, 0), (2, 0), (0, 2),
             (-3, 0), (3, 0),
         ]:
-            grid = self[location]
-            if in_port:
-                if grid.is_question and not grid.is_port:
+            if is_port(location):
+                if not in_port:
                     return location
-            else:
-                if grid.is_question or grid.is_port:
-                    return location
+                continue
+            if not self[location].predict_question(image):
+                continue
+            x, y = location
+            if not any(is_port(p) for p in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))):
+                return location
 
         return None
 
