@@ -99,27 +99,15 @@ class OpsiHazard1Leveling(OSMap):
             # 明石、塞壬装置在这里先补完，避免重开一局把这只猫/这个装置漏掉。
             # 全图扫描与强制移动都没能看到事件时，续查会自行清记录继续下一轮。
             self._resume_pending_map_event()
-            # 扫图交给下面的事件阶段：先读主队雷达，命中就短路掉整图重扫（AzurPilot #1587）。
-            if not self.run_strategic_search(rescan=False):
+            if not self.run_strategic_search():
                 logger.warning('Strategic search was interrupted, scan the map anyway')
-            # 事件阶段顺序对齐 AzurPilot #1587：先读主队雷达（一次截图，最便宜且最不容易
-            # 漏——问号是色块判定，事件图标常被舰队模型挡住导致模板匹配漏检），命中就省掉
-            # 整图重扫和固定巡逻；没命中才重扫全图；还没命中再让其余三队读雷达（不重扫）；
-            # 最后才是挪舰队。
-            self._solved_map_event = set()
-            self._solved_fleet_mechanism = False
-            self._question_unreachable = False
-            self.device.screenshot()
-            self.clear_question()
-            if not self._solved_map_event:
-                self.map_rescan()
-            if not self._solved_map_event and self._forced_move_enabled():
-                # 主队雷达刚查过，其余三队只读雷达、不重扫；主队那一次"看见却够不着"的
-                # 记录要留给 L2，否则行动力低于门槛时看见的事件会被放弃。
-                if self.clear_question_any_fleet(rescan=False, skip_primary=True):
-                    self.fleet_set(self.config.OpsiFleet_Fleet)
-                else:
-                    self.execute_fixed_patrol_scan(radar_checked=True)
+            # Fixed patrol: read the radars of all fleets without moving any of
+            # them first, then move fleets away and rescan the whole map when
+            # needed. Skipped when an event is already solved (AzurPilot puts the
+            # check here, not inside the patrol entry).
+            if self._forced_move_enabled():
+                if not self._solved_map_event:
+                    self.execute_fixed_patrol_scan()
 
             self.handle_after_auto_search()
             self.config.check_task_switch()

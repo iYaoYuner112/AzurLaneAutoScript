@@ -59,7 +59,7 @@ class Tracker(MapEventResumeMixin):
         if self.rescan_solves:
             self._clear_pending_map_event()
 
-    def execute_fixed_patrol_scan(self, override=False, radar_checked=False):
+    def execute_fixed_patrol_scan(self, override=False):
         self.patrol_overrides = getattr(self, 'patrol_overrides', []) + [override]
         if self.patrol_solves:
             self._clear_pending_map_event()

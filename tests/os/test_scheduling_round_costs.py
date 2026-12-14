@@ -34,10 +34,9 @@ class Cl1RoundStub(PendingEventStub):
     _cl1_resource_check = OpsiHazard1Leveling._cl1_resource_check
     os_hazard1_leveling = OpsiHazard1Leveling.os_hazard1_leveling
 
-    def __init__(self, proxy, smart=True, yellow_coins=999999, radar_solves=False):
+    def __init__(self, proxy, smart=True, yellow_coins=999999):
         self.is_smart_scheduling_enabled = smart
         self.yellow_coins = yellow_coins
-        self.radar_solves = radar_solves
         self.calls = []
         self._action_point_total = 1000
         self.zone = SimpleNamespace(zone_id=44)
@@ -62,11 +61,6 @@ class Cl1RoundStub(PendingEventStub):
             OpsiHazard1Leveling_TargetZone=44,
             OpsiFleet_Fleet=1,
         )
-        self._solved_map_event = set()
-        self._solved_fleet_mechanism = False
-        self._question_unreachable = False
-        self.device = SimpleNamespace(
-            screenshot=lambda: self.calls.append('screenshot'))
         if proxy:
             self.config._opsi_context = OpsiTaskContext(
                 parent_task='OpsiScheduling', current_task='OpsiHazard1Leveling')
@@ -104,18 +98,9 @@ class Cl1RoundStub(PendingEventStub):
     def fleet_set(self, fleet):
         self.calls.append('fleet_set')
 
-    def run_strategic_search(self, rescan=True):
+    def run_strategic_search(self):
         self.calls.append('strategic_search')
-        assert rescan is False, 'CL1 自己扫图，搜索不再顺带重扫'
         return True
-
-    def clear_question(self, drop=None):
-        self.calls.append('radar')
-        if self.radar_solves:
-            self._solved_map_event.add('is_akashi')
-
-    def map_rescan(self, rescan_mode='full', drop=None):
-        self.calls.append('map_rescan')
 
     def _forced_move_enabled(self):
         return False
@@ -140,59 +125,9 @@ def test_proxy_round_does_not_read_yellow_coins_again():
     # 面板合并、导航、计划作战都照常跑，结束时交回调度
     # （已经在 44 号海域且海域名已隐藏，所以不需要再 goto）
     assert stub.calls == [
-        'ap_merge:70', 'current_zone', 'fleet_set', 'strategic_search',
-        'screenshot', 'radar', 'map_rescan', 'after_search',
+        'ap_merge:70', 'current_zone', 'fleet_set',
+        'strategic_search', 'after_search',
     ]
-
-
-def test_cl1_round_stops_after_the_primary_radar_hit():
-    """主队雷达命中 -> 整图重扫都不做（对齐 AP #1587：便宜的探测短路后面那一段）。"""
-    stub = run_cl1_round(proxy=True, radar_solves=True)
-    assert 'map_rescan' not in stub.calls
-    assert stub.calls[-2:] == ['radar', 'after_search']
-
-
-class PatrolRoundStub(Cl1RoundStub):
-    """强制移动开着的一轮：记录 L0/巡逻实际收到的参数。"""
-
-    def __init__(self, l0_solves=False, **kwargs):
-        super().__init__(**kwargs)
-        self.l0_solves = l0_solves
-
-    def _forced_move_enabled(self):
-        return True
-
-    def clear_question_any_fleet(self, drop=None, rescan=True, skip_primary=False):
-        self.calls.append(f'l0:rescan={rescan},skip_primary={skip_primary}')
-        return self.l0_solves
-
-    def execute_fixed_patrol_scan(self, override=False, radar_checked=False):
-        self.calls.append(f'patrol:radar_checked={radar_checked}')
-        return False
-
-
-def run_patrol_round(**kwargs):
-    stub = PatrolRoundStub(proxy=True, **kwargs)
-    try:
-        stub.os_hazard1_leveling(fresh_ap=(1000, 120))
-    except TaskEnd:
-        pass
-    return stub
-
-
-def test_cl1_round_checks_other_radars_without_rescanning():
-    """主队查过、没命中 -> 其余三队只读雷达（rescan=False），主队的够不着记录留给 L2。"""
-    stub = run_patrol_round()
-    assert 'l0:rescan=False,skip_primary=True' in stub.calls
-    # 没命中才进巡逻，且主队雷达刚查过 -> 巡逻不再重扫 L0
-    assert stub.calls[-2:] == ['patrol:radar_checked=True', 'after_search']
-
-
-def test_cl1_round_skips_the_patrol_when_another_fleet_solves():
-    """其余舰队雷达命中 -> 直接回到主队，不再进 L2 挪舰队。"""
-    stub = run_patrol_round(l0_solves=True)
-    assert stub.calls[-2:] == ['fleet_set', 'after_search']
-    assert not any(call.startswith('patrol') for call in stub.calls)
 
 
 def test_standalone_round_still_checks_yellow_coins():
@@ -276,7 +211,7 @@ class MeowRoundStub:
     def action_point_set(self, **kwargs):
         self.calls.append('ap_popup')
 
-    def run_strategic_search(self, rescan=True):
+    def run_strategic_search(self):
         self.calls.append('strategic_search')
         return self.search_completed
 

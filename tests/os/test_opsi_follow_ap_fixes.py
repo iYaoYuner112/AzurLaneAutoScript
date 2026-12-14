@@ -559,3 +559,24 @@ def test_adjacent_akashi_uses_bounded_click():
     assert stub.buys == 0
     assert len(stub.confirms) == 1
     assert stub._solved_map_event == {'is_akashi'}
+
+
+def test_off_screen_fleet_still_uses_the_radar_position():
+    """整图重扫时镜头被滑走、视野里认不到本队：仍按雷达换算的位置判相邻（对齐 betty）。"""
+    stub = akashi_stub((6, 5), fleet_loc=None, radar_fleet=(6, 5))
+    stub.walk_result = 'akashi'
+    assert stub.map_rescan_current() is True
+    # 判成相邻：直接有界点击进店，数量是点击重试的那个窗口
+    assert len(stub.confirms) == 1
+    assert stub._solved_map_event == {'is_akashi'}
+    assert stub.recovered == []
+
+
+def test_adjacency_follows_the_radar_position():
+    """视野里本队就在明石旁边，但雷达换算给出的位置很远：按雷达的位置点过去（对齐 betty）。"""
+    stub = akashi_stub((6, 5), fleet_loc=(6, 6), radar_fleet=(0, 0))
+    assert stub.map_rescan_current() is False
+    assert len(stub.confirms) == 1
+    # (0, 0) 到 (6, 5) 是 11 格：1.5 + 0.6 * 11 = 8.1 秒
+    assert abs(stub.confirms[0].limit - 8.1) < 1e-6, stub.confirms[0].limit
+    assert stub.recovered == [location2node((6, 5))]

@@ -85,7 +85,7 @@ class ScanStub:
     def _is_meowfficer_task(self):
         return OSMap._is_meowfficer_task(self)
 
-    def clear_question_any_fleet(self, drop=None, rescan=True, skip_primary=False):
+    def clear_question_any_fleet(self):
         # 真实实现会在清不掉时置位 `_question_unreachable`，这里直接给定
         self.scan_calls += 1
         self._question_unreachable = self.unreachable
@@ -190,31 +190,6 @@ def test_primary_fleet_restored_after_scan():
     for kwargs in (dict(radar_solved=True), dict(current_ap=30), dict(current_ap=0)):
         stub, _ = run_scan(**kwargs)
         assert stub.fleet_sets == [1], kwargs
-
-
-def test_radar_checked_goes_straight_to_l2():
-    """radar_checked=True：调用方已读过雷达，入口直接进 L2，不再重复换队读一遍。"""
-    stub = ScanStub(current_ap=0, unreachable=True)
-    stub._question_unreachable = True
-    result = OSMap.execute_fixed_patrol_scan(stub, radar_checked=True)
-    assert result is False
-    assert stub.scan_calls == 0
-    # 已有"看见却够不着"的记录：不看行动力，直接挪舰队
-    assert stub.ap_reads == 0
-    assert stub.move_calls == 1
-    assert stub.fleet_sets == [1]
-
-
-def test_patrol_keeps_caller_record_across_l0():
-    """override 调用方先记下"看见却够不着"，L0 换队读雷达清了一次，不能把结论弄丢。"""
-    stub = ScanStub(current_ap=0)
-    stub._question_unreachable = True       # 调用方进入巡逻前的记录
-    result = OSMap.execute_fixed_patrol_scan(stub, override=True)
-    assert result is False
-    assert stub.scan_calls == 1             # L0 确实跑过（会把它清成 False）
-    assert stub._question_unreachable is True
-    assert stub.ap_reads == 0               # 记录还在 -> L2 不管行动力
-    assert stub.move_calls == 1
 
 
 def make_grid(location, **flags):
@@ -341,10 +316,10 @@ class L0Stub:
         self.current = fleet
         self.events.append(f'set{fleet}')
 
-    def clear_question(self, drop=None):
+    def clear_question(self):
         self.events.append(f'clear{self.current}')
 
-    def map_rescan_once(self, rescan_mode='full', drop=None):
+    def map_rescan_once(self, rescan_mode='full'):
         self.events.append('rescan')
         if self.reveal_on:
             self._solved_map_event = set(self.reveal_on)
@@ -414,32 +389,6 @@ def test_l0_does_not_swallow_task_switch():
     assert raised
 
 
-def test_l0_skip_primary_leaves_the_primary_record_alone():
-    """主队雷达调用方已读过：L1 只查 2~4 队，且不能清掉主队的"看见却够不着"记录。
-
-    主队那一遍已经把记录置 True，这里再重置就等于把结论丢了，L2 会以为没线索。
-    """
-    stub = L0Stub({1: (4, 0), 2: None, 3: None, 4: None})
-    stub._question_unreachable = True
-    assert OSMap.clear_question_any_fleet(
-        stub, rescan=False, skip_primary=True) is False
-    # 只查其它三队，主队既不换队读雷达也不再清一遍
-    assert 'check1' not in stub.events and 'clear1' not in stub.events
-    assert {'check2', 'check3', 'check4'} <= set(stub.events)
-    assert stub._question_unreachable is True
-    assert stub.events[-1] == 'set1'
-
-
-def test_l0_rescan_off_keeps_the_radar_reads_only():
-    """rescan=False：清完普通问号不再整图重扫（调用方本轮已自己重扫过）。"""
-    stub = L0Stub({1: (4, 0), 2: None, 3: None, 4: None})
-    assert OSMap.clear_question_any_fleet(stub, rescan=False) is False
-    assert 'clear1' in stub.events
-    assert 'rescan' not in stub.events
-    # 4 队照样全部检查
-    assert {'check1', 'check2', 'check3', 'check4'} <= set(stub.events)
-
-
 # ---- 短猫绝不走共享 L2（对齐 AP master）----
 
 def test_shared_fixed_patrol_skips_meowfficer():
@@ -492,7 +441,7 @@ class RecoveryStub:
     def _goto_akashi_with_other_fleets(self, drop=None):
         return self._rotation_succeeds
 
-    def execute_fixed_patrol_scan(self, override=False, radar_checked=False):
+    def execute_fixed_patrol_scan(self, override=False):
         self.patrol_calls += 1
         self.patrol_overrides.append(override)
 
@@ -767,14 +716,6 @@ def test_out_of_view_question_recovers_camera_without_unreachable():
     assert 'recover' in stub.events
 
 
-def test_clear_question_keeps_an_earlier_unreachable_record():
-    """这一遍雷达没看到问号，也不能抹掉上一遍留下的"看见却够不着"。"""
-    stub = ClearQuestionStub(predictions=[None])
-    stub._question_unreachable = True
-    assert OSMap.clear_question(stub) is False
-    assert stub._question_unreachable is True
-
-
 def test_no_question_on_radar_returns_false_cleanly():
     stub = ClearQuestionStub(predictions=[None])
     assert OSMap.clear_question(stub) is False
@@ -909,7 +850,7 @@ class StrategicSearchStub:
     def hp_get(self):
         self.events.append('hp_get')
 
-    def clear_question(self, drop=None):
+    def clear_question(self):
         self.events.append('clear_question')
 
     def map_rescan(self):

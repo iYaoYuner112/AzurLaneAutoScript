@@ -91,6 +91,27 @@ AGENTS.md 只保留入口和稳定规则；不要把这些内容搬回 AGENTS.md
   2 分钟）。加载条模板没动，日志里 [Loading] 多为 96%~101% 是正常尾巴。
   主线那次还看到过“结算页卡在再次前往、点了不重新开始”，属偶发且缺截图模板，
   用户决定先不处理，下次复发再考虑。
+- 明石“相邻”判定（2026-12-14）：最终决定与 betty（AzurPilot dev）逐行一致，
+  即用 convert_radar_to_local((0, 0)) 换算出的舰队位置判断 distance_to(grid) > 1，
+  远的点过去（行走窗口 1.5 + 0.6 * 距离、count=4），近的直接有界点击进店。
+  当天曾先改成“只有视野里认到本队（count == 1）且就在旁边才直接进店”，理由是
+  camera.py 在认不到本队时会假设镜头中心即舰队，镜头被整图重扫滑走时可能误判
+  “相邻”而原地连点明石、点空落到仓库/作战总览按钮上；用户判断没有实机证据、
+  不值得偏离 betty，遂改回雷达换算。已知残留风险：认不到本队时那次假设是错的，
+  明石很远会原地连点（3 次、每次 1.5 秒 × 4 帧），随后交 _recover_unreachable_akashi。
+  回归测试见 tests/os/test_opsi_follow_ap_fixes.py 的
+  test_off_screen_fleet_still_uses_the_radar_position 与
+  test_adjacency_follows_the_radar_position。
+- 固定巡逻的“雷达先行”顺序被回退（2026-12-14）：05b2713ed（PR #1587）把每轮流程改成
+  先清问号/只读主队雷达、再用其余三队读雷达、最后才按需重扫，省掉了“搜完立刻全图
+  重扫”这一步；代价是重扫被推迟，明石这类只在重扫里才认到的事件要多等一轮，日志
+  上表现为绕远、来回走。用户要求把找事件的顺序改回 11-04 之后、12-14 之前的样子：
+  run_strategic_search() 内部自己 map_rescan()（搜完立刻全图重扫，找明石等事件），
+  没事件且强制移动开启才 execute_fixed_patrol_scan()（内部 L0 四队读雷达，再按
+  _question_unreachable/行动力决定 L2 挪队）。回退同时去掉 radar_checked、
+  skip_primary、run_strategic_search(rescan=)、carried_unreachable、类级
+  _question_unreachable 默认值，以及该提交新增的 8 个测试；明石相邻判定另行
+  按 betty 对齐（见上一条）。
 
 三、AP 专属、不要照搬
 

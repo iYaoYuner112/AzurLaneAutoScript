@@ -143,7 +143,7 @@ class DeviceStub(PendingEventStub):
         if self._update_fails:
             raise MapDetectionError('Image to detect is not in_map')
 
-    def execute_fixed_patrol_scan(self, override=False, radar_checked=False):
+    def execute_fixed_patrol_scan(self, override=False):
         self.patrol_calls += 1
         self.patrol_overrides.append(override)
 
