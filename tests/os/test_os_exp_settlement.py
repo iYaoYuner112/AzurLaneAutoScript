@@ -2,7 +2,7 @@
 """自律经验结算页：S/A/B/C/D 都要点（对齐 AzurPilot dd30725ed）。
 
 结算页的“确定”和大地图右下角的“作战总览 / 退出”是同一块屏幕位置，
-点空一下就会把自律寻敌点停。点击节奏由 1.5 秒停留判定 + 3 秒冷却共同把关，
+点空一下就会把自律寻敌点停。点击节奏由停留判定单独把关（点一次后清零重数），
 这里只验证评级覆盖与优先级；停留/闪断/点前新截图等细节见
 test_exp_info_click_guard.py。
 """
@@ -13,7 +13,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from module.base.timer import Timer
 from module.combat.assets import EXP_INFO_A, EXP_INFO_B, EXP_INFO_C, EXP_INFO_D, EXP_INFO_S
 from module.os_combat.combat import Combat
 
@@ -41,7 +40,6 @@ class ExpStub:
         self.visible = visible
         self.clicks = []
         self.battle_status_click_interval = 0.42
-        self._exp_info_click_timer = Timer(3)
         self.device = self
 
     def appear(self, button, **kwargs):
@@ -83,19 +81,19 @@ def test_no_grade_visible_returns_false():
         assert stub.clicks == []
 
 
-def test_repeated_click_within_cooldown_is_suppressed():
+def test_repeated_click_waits_for_the_stay_clock_to_refill():
     clock = VirtualClock()
     with patch('module.base.timer.time', clock):
         stub = ExpStub({EXP_INFO_S})
         stub.handle_auto_search_exp_info()
         clock.advance(SETTLE + 0.1)
         assert stub.handle_auto_search_exp_info() is True
-        # 3 秒冷却内同一张结算页还在：不再点
+        # 点过一次后停留计时清零：同一张结算页还在但没重新停满，不再点
         clock.advance(2.0)
         assert stub.handle_auto_search_exp_info() is False
         assert len(stub.clicks) == 1
-        # 冷却过后还停着：补点一次
-        clock.advance(1.1)
+        # 重新停满：还停着就补点一次
+        clock.advance(SETTLE + 0.1 - 2.0)
         assert stub.handle_auto_search_exp_info() is True
         assert len(stub.clicks) == 2
 

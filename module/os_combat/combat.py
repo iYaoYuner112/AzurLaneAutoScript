@@ -211,11 +211,17 @@ class Combat(Combat_, MapEventHandler):
 
         return False
 
-    _exp_info_click_timer = Timer(3)
-    # 结算页连续停留这么久才允许点。2026-12-10 游戏提速后，结算页刚被识别到
-    # 就可能自己翻走，那一帧的点击会落到地图右下角几乎同位置的“作战总览 / 退出”
-    # 上，把自律寻敌点停；停留判定让快速翻页的结算页根本不会被点。
-    _exp_info_settle_time = 1.5
+    # 结算页连续停留这么久才允许点，也是唯一的连点防线：点一次后停留计时清零，
+    # 页面还停着也得重新停满这么久才补点。
+    # 2026-12-10 游戏提速后，结算页刚被识别到就可能自己翻走，那一帧的点击会落到
+    # 地图右下角几乎同位置的“作战总览 / 退出”上，把自律寻敌点停；停留判定让快速
+    # 翻页的结算页根本不会被点。
+    # 2026-12-14 从 1.5 秒放宽到 5 秒：自律通常会自己跳过结算页，只有真卡住才需要
+    # 点一下确认；1.5 秒只挡得住“飞快翻走”，挡不住“翻得慢但会自己走”，放宽后这类
+    # 页面也不点了。AP 8e46908 同判断但要停满 30 秒且每帧丢帧就清零，没照搬。
+    # 原来的 3 秒点击冷却同日删除：阈值 ≥3 秒后，点一次必先清零停留、重新停满 5 秒
+    # 才走到冷却判断，冷却永远已经过去，是不可达分支。
+    _exp_info_settle_time = 5.0
     # 模板匹配闪断宽限：动画会让页面短暂丢帧，丢一帧不算翻走，避免一直等不满停留时间。
     _exp_info_flicker_grace = 0.6
 
@@ -251,13 +257,9 @@ class Combat(Combat_, MapEventHandler):
             # 页面还没停稳：自动翻页的结算页会在这里被过滤掉。
             return False
 
-        # 结算页的“确定”和大地图右下角的“作战总览 / 退出”是同一块屏幕位置。
-        # 结算页翻页约 1 秒，连点会让下一帧还匹配着旧页面，第二下就落到
-        # 已经切回的地图上；点过一次先等页面自己走，超过 3 秒还停着才补点。
-        if not self._exp_info_click_timer.reached():
-            logger.debug('Exp info clicked recently, wait for the settlement to move on')
-            return False
-
+        # 结算页的“确定”和大地图右下角的“作战总览 / 退出”是同一块屏幕位置，
+        # 结算页翻页又约 1 秒：点一次就把停留计时清零，页面还在也必须重新停满
+        # 才补点，所以连点不会发生。
         # 点前再截一帧：识别用的那帧可能已经旧了，页面刚好翻走时这一下会点到地图上。
         self.device.screenshot()
         button = self._exp_info_page_visible()
@@ -267,7 +269,6 @@ class Combat(Combat_, MapEventHandler):
             return False
 
         self.device.click(button)
-        self._exp_info_click_timer.reset()
         # 点击后页面会翻页：重新累计停留时间，不把淡出中的旧页面当成已停稳。
         stable.reset()
         missing.clear()
