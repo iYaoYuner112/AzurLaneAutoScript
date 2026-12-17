@@ -213,11 +213,16 @@ class MissionHandler(GlobeOperation, ZoneManager):
                 if confirm_timer.reached():
                     logger.info('No OS mission found.')
                     break
-            elif self.is_in_os_mission() \
-                    and self.match_template_color(MISSION_CHECKOUT, offset=checkout_offset, similarity=0.78):
-                # Found one mission.
-                logger.info('Found at least one OS missions.')
-                break
+            elif self.is_in_os_mission():
+                if self.match_template_color(MISSION_CHECKOUT, offset=checkout_offset, similarity=0.78):
+                    # Found one mission.
+                    logger.info('Found at least one OS missions.')
+                    break
+                # 攒了大量消耗紫币的任务时，任务列表可能只剩月度 BOSS 没有 checkout 按钮
+                if self.appear(MISSION_MONTHLY_BOSS, offset=(-20, -20, 20, 400)):
+                    # If monthly BOSS hasn't been killed, there is always a task.
+                    logger.info('Found BOSS mission.')
+                    break
             else:
                 confirm_timer.reset()
 
