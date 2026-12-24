@@ -360,11 +360,10 @@ class OpsiMeowfficerFarming(OSMap):
         Random zone search: pick the nearest usable zone of the configured hazard
         level (AzurPilot's `_meow_handle_normal_search`).
         """
-        # (1252, 1012) is the coordinate of zone 134 (the center zone) in os_globe_map.png
         zones = self.zone_select(hazard_level=self.config.OpsiMeowfficerFarming_HazardLevel) \
             .delete(SelectedGrids([self.zone])) \
             .delete(SelectedGrids(self.zones.select(is_port=True))) \
-            .sort_by_clock_degree(center=(1252, 1012), start=self.zone.location)
+            .sort_by_clock_degree(center=self.name_to_zone(154).location, start=self.zone.location)
 
         if not zones:
             # Every zone of the configured hazard level is cleared.

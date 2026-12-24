@@ -72,6 +72,7 @@ class Device(Screenshot, Control, AppControl, Input):
     # 放宽到 180 秒，避免长距离移动被 60 秒计时误杀（2026-12-11 游戏提速后出现）。
     stuck_long_wait_list = ['BATTLE_STATUS_S', 'PAUSE', 'LOGIN_CHECK', 'TEMPLATE_MANJUU',
                             'AUTO_SEARCH_OS_MAP_OPTION_ON']
+    stuck_detection = True
 
     def __init__(self, *args, **kwargs):
         # Per-instance record so several Device instances never share click history.
@@ -159,11 +160,11 @@ class Device(Screenshot, Control, AppControl, Input):
             if not (self.is_emulator and self.is_ldplayer_bluestacks_family):
                 logger.warning('ScreenshotMethod ldopengl is available on LD Player only, fallback to auto')
                 self.config.Emulator_ScreenshotMethod = 'auto'
-        # DroidCast is available on SDK 23 (Android 6.0) to SDK 32 (Android 12)
+        # DroidCast is available on SDK 23 (Android 6.0) to SDK 33 (Android 13)
         if self.config.Emulator_ScreenshotMethod in ['DroidCast', 'DroidCast_raw']:
-            if self.sdk_ver < 23 or self.sdk_ver > 32:
+            if self.sdk_ver < 23 or self.sdk_ver > 33:
                 logger.warning(f'ScreenshotMethod {self.config.Emulator_ScreenshotMethod} is available on '
-                               f'Android 6.0 to 12 only (current sdk_ver={self.sdk_ver}), fallback to auto')
+                               f'Android 6.0 to 13 only (current sdk_ver={self.sdk_ver}), fallback to auto')
                 self.config.Emulator_ScreenshotMethod = 'auto'
         if not IS_WINDOWS and self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl']:
             logger.warning(f'ScreenshotMethod {self.config.Emulator_ScreenshotMethod} is available on Windows only, '
@@ -249,6 +250,9 @@ class Device(Screenshot, Control, AppControl, Input):
         Raises:
             GameStuckError:
         """
+        if not self.stuck_detection:
+            return False
+
         reached = self.stuck_timer.reached()
         reached_long = self.stuck_timer_long.reached()
 
@@ -308,6 +312,8 @@ class Device(Screenshot, Control, AppControl, Input):
         Map swipes are validated by Camera's movement confirmation and bounded
         positioning, not by click counts.
         """
+        if not self.stuck_detection:
+            return False
         if len(self.click_record) < 50:
             return
         record = list(self.click_record)[-50:]
@@ -330,12 +336,7 @@ class Device(Screenshot, Control, AppControl, Input):
         Disable stuck detection and its handler. Usually uses in semi auto and debugging.
         """
         logger.info('Disable stuck detection')
-
-        def empty_function(*arg, **kwargs):
-            return False
-
-        self.click_record_check = empty_function
-        self.stuck_record_check = empty_function
+        self.stuck_detection = False
 
     def app_start(self):
         if not self.config.Error_HandleError:

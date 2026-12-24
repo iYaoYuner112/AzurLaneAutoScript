@@ -622,6 +622,7 @@ class AlasGUI(Frame):
         self.alas_config.get_next_task()
         self._update_overview_resources()
 
+        alive = self.alas.alive
         # The running task is recorded in cross-storage by the scheduler loop, so
         # a task whose next_run was already advanced to the future still shows in
         # the "running" queue instead of being miscategorized as "waiting".
@@ -630,7 +631,7 @@ class AlasGUI(Frame):
             keys="Alas.Storage.Storage.RunningTask",
             default=None,
         )
-        if self.alas.alive and running_command:
+        if alive and running_command:
             running = [
                 t
                 for t in self.alas_config.pending_task + self.alas_config.waiting_task
@@ -640,7 +641,7 @@ class AlasGUI(Frame):
             waiting = [t for t in self.alas_config.waiting_task if t.command != running_command]
         else:
             # Fallback: RunningTask not written yet (brief startup window).
-            if self.alas.alive and len(self.alas_config.pending_task) >= 1:
+            if alive and len(self.alas_config.pending_task) >= 1:
                 running = self.alas_config.pending_task[:1]
                 pending = self.alas_config.pending_task[1:]
             else:
@@ -663,27 +664,31 @@ class AlasGUI(Frame):
                     color="off",
                 )
 
-        clear("running_tasks")
-        clear("pending_tasks")
-        clear("waiting_tasks")
-        with use_scope("running_tasks"):
-            if running:
-                for task in running:
-                    put_task(task)
-            else:
-                put_text(t("Gui.Overview.NoTask")).style("--overview-notask-text--")
-        with use_scope("pending_tasks"):
-            if pending:
-                for task in pending:
-                    put_task(task)
-            else:
-                put_text(t("Gui.Overview.NoTask")).style("--overview-notask-text--")
-        with use_scope("waiting_tasks"):
-            if waiting:
-                for task in waiting:
-                    put_task(task)
-            else:
-                put_text(t("Gui.Overview.NoTask")).style("--overview-notask-text--")
+        if self.scope_expired_then_add(
+            "pending_task",
+            [alive, running, pending, waiting],
+        ):
+            clear("running_tasks")
+            clear("pending_tasks")
+            clear("waiting_tasks")
+            with use_scope("running_tasks"):
+                if running:
+                    for task in running:
+                        put_task(task)
+                else:
+                    put_text(t("Gui.Overview.NoTask")).style("--overview-notask-text--")
+            with use_scope("pending_tasks"):
+                if pending:
+                    for task in pending:
+                        put_task(task)
+                else:
+                    put_text(t("Gui.Overview.NoTask")).style("--overview-notask-text--")
+            with use_scope("waiting_tasks"):
+                if waiting:
+                    for task in waiting:
+                        put_task(task)
+                else:
+                    put_text(t("Gui.Overview.NoTask")).style("--overview-notask-text--")
 
     def _update_overview_resources(self) -> None:
         resources = deep_get(
