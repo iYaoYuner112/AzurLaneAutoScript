@@ -391,6 +391,10 @@ class MeowStub:
     def zone_select(self, hazard_level=None):
         return self._zones
 
+    def name_to_zone(self, zone_id):
+        # 上游把 center 从写死的坐标改成 name_to_zone(154).location
+        return SimpleNamespace(location=(0, 0))
+
     def globe_goto(self, zone, types=None, refresh=False):
         self.entered = zone
 

@@ -6,6 +6,7 @@
 
 import os
 import sys
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -56,6 +57,10 @@ class _Stub:
 
     def zone_select(self, **_kwargs):
         return _EmptyZones()
+
+    def name_to_zone(self, zone_id):
+        # 上游把 center 从写死的坐标改成 name_to_zone(154).location
+        return SimpleNamespace(location=(0, 0))
 
 
 def _run(mode):
