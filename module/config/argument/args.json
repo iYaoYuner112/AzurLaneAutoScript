@@ -1692,7 +1692,6 @@
         "type": "select",
         "value": "campaign_main",
         "option": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ],
         "option_cn": [
@@ -1705,10 +1704,9 @@
           "event_20261216_cn"
         ],
         "option_tw": [
-          "event_20261022_cn"
+          "event_20261216_cn"
         ],
         "option_bold": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ]
       },
@@ -2103,7 +2101,6 @@
         "type": "select",
         "value": "campaign_main",
         "option": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ],
         "option_cn": [
@@ -2116,10 +2113,9 @@
           "event_20261216_cn"
         ],
         "option_tw": [
-          "event_20261022_cn"
+          "event_20261216_cn"
         ],
         "option_bold": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ]
       },
@@ -2504,7 +2500,6 @@
         "type": "select",
         "value": "campaign_main",
         "option": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ],
         "option_cn": [
@@ -2517,10 +2512,9 @@
           "event_20261216_cn"
         ],
         "option_tw": [
-          "event_20261022_cn"
+          "event_20261216_cn"
         ],
         "option_bold": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ]
       },
@@ -3591,7 +3585,7 @@
       },
       "CustomFilter": {
         "type": "textarea",
-        "value": "EquipUR > EquipSSR > Cube > GachaTicket\n> Array > Chip > CatT3 \n> Meta > SkinBox\n> Oil > Coin > Medal > ExpBookT1 > FoodT1\n> DR > PR\n> AugmentCore > AugmentEnhanceT2 > AugmentChangeT2 > AugmentChangeT1\n> CatT2 > CatT1 > PlateGeneralT3 > PlateT3 > BoxT4\n> ShipSSR"
+        "value": "EventItem > GearDesignPlan > Cube > GachaTicket\n> Array > Chip > CatT3\n> Meta > SkinBox\n> Oil > Coin > Medal > ExpBookT1 > BookT3 > FoodT1\n> DR > PR\n> AugmentCore > AugmentEnhanceT2 > AugmentChangeT2 > AugmentChangeT1\n> CatT2 > CatT1 > PlateGeneralT3 > PlateT3 > BoxT4\n> ShipSSR"
       }
     },
     "Storage": {
@@ -4305,7 +4299,6 @@
         "type": "select",
         "value": "campaign_main",
         "option": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ],
         "option_cn": [
@@ -4318,10 +4311,9 @@
           "event_20261216_cn"
         ],
         "option_tw": [
-          "event_20261022_cn"
+          "event_20261216_cn"
         ],
         "option_bold": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ]
       },
@@ -4723,7 +4715,6 @@
         "type": "select",
         "value": "campaign_main",
         "option": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ],
         "option_cn": [
@@ -4736,10 +4727,9 @@
           "event_20261216_cn"
         ],
         "option_tw": [
-          "event_20261022_cn"
+          "event_20261216_cn"
         ],
         "option_bold": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ]
       },
@@ -5141,7 +5131,6 @@
         "type": "select",
         "value": "campaign_main",
         "option": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ],
         "option_cn": [
@@ -5154,10 +5143,9 @@
           "event_20261216_cn"
         ],
         "option_tw": [
-          "event_20261022_cn"
+          "event_20261216_cn"
         ],
         "option_bold": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ]
       },
@@ -5559,7 +5547,6 @@
         "type": "select",
         "value": "campaign_main",
         "option": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ],
         "option_cn": [
@@ -5572,10 +5559,9 @@
           "event_20261216_cn"
         ],
         "option_tw": [
-          "event_20261022_cn"
+          "event_20261216_cn"
         ],
         "option_bold": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ]
       },
@@ -5967,7 +5953,6 @@
         "type": "select",
         "value": "campaign_main",
         "option": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ],
         "option_cn": [
@@ -5980,10 +5965,9 @@
           "event_20261216_cn"
         ],
         "option_tw": [
-          "event_20261022_cn"
+          "event_20261216_cn"
         ],
         "option_bold": [
-          "event_20261022_cn",
           "event_20261216_cn"
         ]
       },
@@ -8582,7 +8566,8 @@
           "taihou",
           "aegir",
           "nakhimov",
-          "implacable"
+          "implacable",
+          "yorktown"
         ]
       }
     },
